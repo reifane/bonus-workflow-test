@@ -744,7 +744,8 @@ def handle_callback(tg, q: Queue, cb: dict, admins: set[str], channel: str) -> s
     if m and ok:
         tg.call("editMessageReplyMarkup", chat_id=m["chat"]["id"], message_id=m["message_id"],
                 reply_markup={"inline_keyboard": []})
-        tg.call("sendMessage", chat_id=m["chat"]["id"], text=e(msg), parse_mode="HTML",
+    if m:  # every decision, including a refusal, is answered visibly in the review chat
+        tg.call("sendMessage", chat_id=m["chat"]["id"], text=("" if ok else "⛔ ") + e(msg), parse_mode="HTML",
                 reply_parameters={"message_id": m["message_id"]})
     return msg
 
