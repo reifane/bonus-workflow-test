@@ -47,6 +47,7 @@ python gg_telegram.py publish --dry-run                      # or without --dry-
 # 3b) …or approve in Telegram
 python gg_telegram.py telegram-review    # drafts go to the private review chat with ✅/❌ buttons
 python gg_telegram.py listen             # a ✅ press approves the draft and posts it to the channel
+python gg_telegram.py clear-presses      # before a fresh run: forget old button presses
 ```
 
 Tests: `python -m unittest discover -s tests -v` (20 tests, with a fake Telegram and a fake AI model, so no network is needed).
