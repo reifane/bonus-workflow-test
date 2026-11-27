@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-GambleGuru: bonus CSV -> draft Telegram posts -> human approval -> publish.
+GambleGuru: bonus file (.xlsx or .csv) -> draft Telegram posts -> human approval -> publish.
 
 Pure Python 3.9+ standard library. No dependencies.
 
 Commands
-  generate   Read the CSV, check every row, write drafts to out/queue.json,
+  generate   Read the bonus file, check every row, write drafts to out/queue.json,
              a visual preview to out/review.html and a skip/flag report to out/report.md.
   list       Show the queue and each draft's status.
   show ID    Print one draft in full.
@@ -15,6 +15,7 @@ Commands
   publish    Send APPROVED drafts to the channel (use --dry-run to print instead).
   telegram-review  Send every pending draft to a private review chat with Approve/Reject buttons.
   listen     Long-poll the review chat; button presses approve/reject, approved drafts are published.
+  clear-presses  Forget old Telegram button presses before a fresh run.
 
 Markets: every market-specific rule (regulator, licence format, wagering cap, responsible-gambling
 footer, post wording/language) lives in markets.json. Launching a market = filling one config block.
@@ -24,6 +25,8 @@ Rules built in (from the brief)
   * Wagering, minimum deposit and expiry always sit next to the offer, plus 18+ and an RG line.
   * Unlicensed operators (or licences that are suspended / not on the register) are skipped and flagged.
   * Missing data is never invented: it is shown as "not stated" and flagged for the reviewer.
+  * Offers above the market's legal wagering cap are drafted but locked: they can't be approved
+    until a person checks the operator's live terms and fixes the text, or rejects the draft.
   * Nothing reaches the channel without a person approving it.
 """
 from __future__ import annotations
