@@ -1027,7 +1027,10 @@ def main(argv=None):
 
     a = p.parse_args(argv)
     load_dotenv()
-    a.fn(a)
+    try:
+        a.fn(a)
+    except KeyboardInterrupt:  # Ctrl+C is the normal way to stop `listen`
+        print("\nStopped listening.")
 
 
 if __name__ == "__main__":
