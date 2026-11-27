@@ -23,7 +23,7 @@ Market: **UK**. The UK has a public regulator register and clear bonus rules, wh
 |---|---|
 | **More markets and languages** | Every market rule lives in `markets.json`: regulator, licence format, wagering cap, responsible-gambling footer, and every word of the post templates. Launching a market means filling one block from `_template`. The script refuses any market with an empty or `TODO` field, so a half-configured market can never post. |
 | **Tracking** | If the data has a `review_url` (a link to *our* review page, never an operator), the post links to it with UTM tags (`utm_source=telegram`, `utm_campaign=fine-print-uk-<week>`, `utm_content=offer-<operator>`). Analytics can then show which posts and weeks drive visits. |
-| **AI where it's safe** | `--ai-hook` asks Claude for one neutral intro line per offer. Code then checks the line: any number not in our data, banned wording, or more than one line, and it is thrown away. The reviewer sees the line and the result of the checks. If the API fails, the post goes out on the template alone. The facts themselves (offer, wagering, deposit, expiry, licence) are never written by AI. |
+| **AI where it's safe** | `--ai-hook` asks Claude for one neutral intro line per offer. Code then checks the line: any number not in our data, banned wording, or more than one line, and it is thrown away. The reviewer sees the line and the result of the checks. If the API fails, the draft simply uses the template without an intro line. The facts themselves (offer, wagering, deposit, expiry, licence) are never written by AI. |
 
 There is one extra check. Since **19 Jan 2026** the UK Gambling Commission has capped bonus wagering at **10x**. An offer in the data above 10x is almost certainly stale or wrong, so its draft is created but **locked**: it can't be approved until a person checks the live terms and fixes the line, or rejects it.
 
@@ -59,7 +59,7 @@ Optional AI intro lines: set `ANTHROPIC_API_KEY` (and optionally `ANTHROPIC_MODE
 1. In Telegram, open **@BotFather**, send `/newbot` and follow the steps. Copy the token it gives you.
 2. Create a **public** channel (e.g. `@gg_finepost_test`). Add your bot as an **admin** with "Post messages".
 3. Create a **group** for reviewers and add the bot. In the group, send `/start@YourBotName`.
-4. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser. Find `"chat":{"id":-100…` for your group (the number starting with `-100`). Your own `"from":{"id":…}` number is your user ID.
+4. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser. Find `"chat":{"id":…` for your group: the negative number, e.g. `-5404571880`. Your own `"from":{"id":…}` number is your user ID.
 5. Copy `.env.example` to a file named `.env` in the same folder and fill in the four values. The script reads `.env` by itself, on Windows, Mac and Linux.
 
 **Weekly schedule:** cron, GitHub Actions or Task Scheduler runs `generate` and then `telegram-review` every Monday at 09:00. `listen` runs as a small always-on process (or is triggered after review). The same steps could also run as an n8n flow: Schedule → Execute Command `generate` → Telegram "send message with inline keyboard" → Telegram Trigger on callback → Execute Command `approve` + `publish`. I kept the logic in code so the checks are testable.
