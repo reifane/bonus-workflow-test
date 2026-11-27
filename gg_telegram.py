@@ -722,12 +722,21 @@ def send_for_review(tg, review_chat: str, q: Queue):
     return sent
 
 
+def safe(tg, method: str, **params):
+    """Telegram calls that are only feedback (toasts, replies, removing buttons) must never stop the listener."""
+    try:
+        return tg.call(method, **params)
+    except Exception as ex:
+        print(f"  (note: {method} failed: {ex})")
+        return None
+
+
 def handle_callback(tg, q: Queue, cb: dict, admins: set[str], channel: str) -> str:
     user = cb.get("from", {})
     uid = str(user.get("id"))
     who = f"telegram:{user.get('username') or uid}"
     if admins and uid not in admins:
-        tg.call("answerCallbackQuery", callback_query_id=cb["id"], text="You're not on the approver list.")
+        safe(tg, "answerCallbackQuery", callback_query_id=cb["id"], text="You're not on the approver list.")
         return f"ignored press from non-admin {uid}"
     action, _, did = (cb.get("data") or "").partition(":")
     if action == "approve":
@@ -739,13 +748,13 @@ def handle_callback(tg, q: Queue, cb: dict, admins: set[str], channel: str) -> s
         ok, msg = reject(q, did, who)
     else:
         ok, msg = False, "Unknown action."
-    tg.call("answerCallbackQuery", callback_query_id=cb["id"], text=msg[:190])
+    safe(tg, "answerCallbackQuery", callback_query_id=cb["id"], text=msg[:190])
     m = cb.get("message")
     if m and ok:
-        tg.call("editMessageReplyMarkup", chat_id=m["chat"]["id"], message_id=m["message_id"],
+        safe(tg, "editMessageReplyMarkup", chat_id=m["chat"]["id"], message_id=m["message_id"],
                 reply_markup={"inline_keyboard": []})
     if m:  # every decision, including a refusal, is answered visibly in the review chat
-        tg.call("sendMessage", chat_id=m["chat"]["id"], text=("" if ok else "⛔ ") + e(msg), parse_mode="HTML",
+        safe(tg, "sendMessage", chat_id=m["chat"]["id"], text=("" if ok else "⛔ ") + e(msg), parse_mode="HTML",
                 reply_parameters={"message_id": m["message_id"]})
     return msg
 
@@ -957,13 +966,31 @@ def cmd_listen(a):
     offset = None
     print("Listening for Approve/Reject presses. Ctrl+C to stop.")
     while True:
-        for upd in tg.call("getUpdates", offset=offset, timeout=30, allowed_updates=["callback_query"]):
-            offset = upd["update_id"] + 1
+        try:
+            updates = tg.call("getUpdates", offset=offset, timeout=30, allowed_updates=["callback_query"])
+        except Exception as ex:  # network hiccup: wait and try again
+            print(f"  (connection problem: {ex}, retrying in 3 s)")
+            time.sleep(3)
+            continue
+        for upd in updates:
+            offset = upd["update_id"] + 1  # mark as handled even if handling fails, so one bad press can't loop
             if "callback_query" in upd:
-                q = Queue(Path(a.out) / "queue.json")  # reload each time; the CLI may have changed it
-                print(handle_callback(tg, q, upd["callback_query"], admins, channel))
+                try:
+                    q = Queue(Path(a.out) / "queue.json")  # reload each time; the CLI may have changed it
+                    print(handle_callback(tg, q, upd["callback_query"], admins, channel))
+                except (Exception, SystemExit) as ex:
+                    print(f"  Error handling a button press ({type(ex).__name__}: {ex}). Still listening.")
         if a.once:
             return
+
+
+def cmd_clear_presses(a):
+    """Drop any button presses Telegram is still holding (e.g. from a test run), so they can't fire later."""
+    tg = Telegram(env("TELEGRAM_BOT_TOKEN"))
+    pending = tg.call("getUpdates", offset=-1, timeout=0)
+    if pending:
+        tg.call("getUpdates", offset=pending[-1]["update_id"] + 1, timeout=0)
+    print("Cleared old button presses. Telegram is ready for a fresh run.")
 
 
 def main(argv=None):
@@ -995,6 +1022,8 @@ def main(argv=None):
     s = sub.add_parser("publish"); s.add_argument("--dry-run", action="store_true"); s.set_defaults(fn=cmd_publish)
     sub.add_parser("telegram-review").set_defaults(fn=cmd_telegram_review)
     s = sub.add_parser("listen"); s.add_argument("--once", action="store_true"); s.set_defaults(fn=cmd_listen)
+    sub.add_parser("clear-presses", help="forget old Telegram button presses before a fresh run").set_defaults(
+        fn=cmd_clear_presses)
 
     a = p.parse_args(argv)
     load_dotenv()
